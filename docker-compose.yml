@@ -11,15 +11,18 @@ services:
       - "${PORT:-8766}:8766"
     environment:
       - PORT=8766
+      - DB_PATH=/data/alphafde.db
       - AUTO_CRON=true
       - TZ=Asia/Shanghai
     volumes:
-      # 持久化挂载：防止容器销毁后历史底账与审计日志丢失
-      - ./data.json:/app/data.json
-      - ./pipeline_audit.log:/app/pipeline_audit.log
+      # 持久化 SQLite 运行库（首次启动自动从 static_db.json 播种）
+      - radar-data:/data
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8766/?v=2"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8766/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 10s
+
+volumes:
+  radar-data:

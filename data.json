@@ -1,6 +1,6 @@
 {
   "meta": {
-    "disclaimer": "政策与活动雷达由三层漏斗引擎清洗：立足在园 130 家企业真实底账，涵盖 100% 真实政府公文、官方核验公开活动（双碳/GLM/云栖等）以及电商平台规则与园区生态服务，具备正规发文与主办方权威出处。",
+    "disclaimer": "演示数据：企业主体均为脱敏样例，政策与活动条目整理自公开渠道，申报条件、额度与时限请以政府官方原文及受理窗口为准。",
     "operator_default": "OP-01",
     "updated_at": "2026-09-21T09:04:33.292601+00:00",
     "product": "云谷企服雷达智能匹配系统",
@@ -193,7 +193,7 @@
       "direction_tag": "smart_tools",
       "industry": "智能工具",
       "phone": "138****8001",
-      "contact_phone": "13800138001"
+      "contact_phone": "138****8001"
     },
     {
       "id": "corp_opc_2",
@@ -356,7 +356,7 @@
       "direction_tag": "digital_content",
       "industry": "数字内容",
       "phone": "139****8002",
-      "contact_phone": "13900138002"
+      "contact_phone": "139****8002"
     },
     {
       "id": "corp_s_1",
@@ -502,7 +502,7 @@
       "direction_tag": "ecommerce",
       "industry": "电商运营",
       "phone": "136****8003",
-      "contact_phone": "13600138003"
+      "contact_phone": "136****8003"
     },
     {
       "id": "corp_s_2",
@@ -635,7 +635,7 @@
       "direction_tag": "hardtech",
       "industry": "硬科创孵化",
       "phone": "137****8004",
-      "contact_phone": "13700138004"
+      "contact_phone": "137****8004"
     },
     {
       "id": "corp_m_1",
@@ -817,7 +817,7 @@
       "direction_tag": "industrial_vision",
       "industry": "工业视觉",
       "phone": "158****8005",
-      "contact_phone": "15800138005"
+      "contact_phone": "158****8005"
     },
     {
       "id": "corp_m_2",
@@ -969,7 +969,7 @@
       "direction_tag": "logistics",
       "industry": "仓配物流",
       "phone": "186****8006",
-      "contact_phone": "18600138006"
+      "contact_phone": "186****8006"
     },
     {
       "id": "corp_attr_1789973075",
@@ -1014,7 +1014,7 @@
       "direction_tag": "smart_tools",
       "industry": "智能工具",
       "phone": "188****8007",
-      "contact_phone": "18800138007"
+      "contact_phone": "188****8007"
     }
   ],
   "radar": [
@@ -1527,7 +1527,7 @@
       ],
       "helps_park": true,
       "helps_enterprise": true,
-      "park_help": "零门槛为在园 130 家企业的研发工程师普及顶级 AI 辅助编码工具，提升园区人均代码产出率",
+      "park_help": "零门槛为在园企业的研发工程师普及顶级 AI 辅助编码工具，提升园区人均代码产出率",
       "enterprise_help": "OPC 与初创开发团队日常 API/Token 开销砍半，直接享受百万元级大厂算力让利",
       "dual_benefit": true,
       "superseded_by": null

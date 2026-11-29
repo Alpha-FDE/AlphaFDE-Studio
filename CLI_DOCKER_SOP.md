@@ -1,14 +1,15 @@
 # 云谷中心 · 政策与活动雷达 CLI 自动更新与 Docker 部署标准作业程序 (SOP)
 
-> **编制对象**：云谷中心企服技术运维团队、宋姐企服组及自动化部署人员  
-> **适用环境**：本地 macOS / Linux 宿主机 及 生产 Docker 容器化环境  
+> **适用环境**：本地 macOS / Linux 宿主机 及 生产 Docker 容器化环境
 > **服务终端**：`http://127.0.0.1:8766/?v=2`（外部映射端口支持环境变量定制）
+>
+> **说明**：本文档描述早期 Python 运维封装（`policy_radar_cli.py` / `./ops-radar` / `pipeline_policy_radar.py`），这些脚本未随本仓库开源。当前仓库的实际入口为 TypeScript 服务（`npm run build && npm start`）与 `node dist/cli.js`，容器入口见 `Dockerfile` 与 `docker-compose.yml`。下文命令仅作历史运维参考。
 
 ---
 
 ## 一、 整体架构与设计原则
 
-本系统专为云谷中心产业园区设计，覆盖在园 130 家企业（70% AI / OPC / 3–20 人小微 / 20–100 人成长）的核心诉求与二期 50,000㎡ 招商去化底盘。通过 **CLI 命令行工具** 与 **容器化常驻调度**，实现政策与公开活动的自动搜集、三层有效性清洗、留痕审计与可视化呈现。
+本系统专为云谷中心产业园区设计，覆盖在园企业（AI / OPC / 小微 / 成长型）的核心诉求与园区招商运营底盘。通过 **CLI 命令行工具** 与 **容器化常驻调度**，实现政策与公开活动的自动搜集、三层有效性清洗、留痕审计与可视化呈现。
 
 ```mermaid
 flowchart LR
@@ -23,7 +24,7 @@ flowchart LR
 
 ## 二、 CLI 工具指令集全景参考 (`./ops-radar`)
 
-系统提供了统一的 CLI 运维工具 [`policy_radar_cli.py`](file:///Users/albert/Documents/project/tmp/fde/ops-console/policy_radar_cli.py)，并附带了快捷 Shell 包装指令 [`./ops-radar`](file:///Users/albert/Documents/project/tmp/fde/ops-console/ops-radar)。
+系统提供了统一的 CLI 运维工具 `scripts/policy_radar_cli.py`，并附带了快捷 Shell 包装指令 `./ops-radar`（均未随本仓库开源，此处仅作历史参考）。
 
 ### 1. 核心命令一览
 
@@ -87,7 +88,7 @@ tmp/fde/ops-console/
 
 ```bash
 # 1. 切换至项目所在目录
-cd /Users/albert/Documents/project/tmp/fde/ops-console
+cd AlphaFDE-Studio
 
 # 2. 构建并后台运行容器
 docker compose up -d --build
