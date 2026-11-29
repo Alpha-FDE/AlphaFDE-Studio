@@ -97,9 +97,6 @@ const server = http.createServer(async (req, res) => {
     if (pathname === "/alpha_db.js") {
       return sendFile(res, path.join(ROOT, "alpha_db.js"), "application/javascript; charset=utf-8");
     }
-    if (pathname === "/alphafde.db") {
-      return sendFile(res, path.join(ROOT, "alphafde.db"), "application/x-sqlite3");
-    }
     if (pathname === "/README.md") {
       return sendFile(res, path.join(ROOT, "README.md"), "text/markdown; charset=utf-8");
     }
@@ -108,10 +105,19 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname.startsWith("/screenshots/") || pathname.startsWith("/logos/")) {
-      const subPath = pathname.startsWith("/screenshots/") ? pathname.slice(13) : pathname.slice(7);
-      const targetDir = pathname.startsWith("/screenshots/") ? "screenshots" : "logos";
-      const fullPath = path.join(ROOT, targetDir, ...subPath.split("/"));
-      
+      const isScreenshots = pathname.startsWith("/screenshots/");
+      const subPath = isScreenshots ? pathname.slice(13) : pathname.slice(7);
+      const targetDir = isScreenshots ? "screenshots" : "logos";
+      const targetRoot = path.resolve(ROOT, targetDir);
+      const fullPath = path.resolve(targetRoot, subPath);
+
+      // Reject path traversal: the resolved file must stay inside the asset root.
+      if (fullPath !== targetRoot && !fullPath.startsWith(targetRoot + path.sep)) {
+        res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end("Forbidden");
+        return;
+      }
+
       const ext = path.extname(fullPath).toLowerCase();
       const mimeTypes: Record<string, string> = {
         ".png": "image/png",

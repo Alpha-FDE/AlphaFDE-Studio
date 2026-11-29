@@ -1,12 +1,40 @@
 .git
 .gitignore
+.gitattributes
 .DS_Store
+.idea
+.vscode
+
+# Dependencies & build output (rebuilt inside the image)
+node_modules
+dist
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Runtime database, logs and caches (generated or mounted at runtime)
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.log
+*.jsonl
+media_hot_cache.json
+media_hotspots_cache.json
+public_events_cache.json
+
+# Python
 __pycache__/
 *.pyc
 *.pyo
 *.pyd
 .pytest_cache/
 .coverage
+
+# Debug artifacts
 debug*.png
 ops_console*.png
-.env

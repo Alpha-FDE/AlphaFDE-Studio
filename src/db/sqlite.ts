@@ -12,7 +12,7 @@ export class SqliteManager {
 
   constructor(customPath?: string) {
     const root = path.resolve(__dirname, "../../");
-    this.dbPath = customPath || path.join(root, "alphafde.db");
+    this.dbPath = customPath || process.env.DB_PATH || path.join(root, "alphafde.db");
 
     if (fs.existsSync(this.dbPath)) {
       this.db = new DatabaseSync(this.dbPath);
