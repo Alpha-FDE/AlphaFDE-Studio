@@ -2,6 +2,7 @@
  * AlphaFDE Studio — Policy SQL Repository
  */
 import { DatabaseConnection } from "../db/connection";
+import { withRawRecord } from "../db/rowJson";
 import { Policy, UrgencyLevel, BenefitType } from "../types/schema";
 
 export interface PolicyFilter {
@@ -35,6 +36,16 @@ export class PolicyRepository {
       sql += " AND helps_enterprise = 1";
     } else if (filter.benefit === "both") {
       sql += " AND (benefit = 'both' OR (helps_park = 1 AND helps_enterprise = 1))";
+    }
+
+    if (filter.urgency) {
+      sql += " AND urgency = ?";
+      params.push(filter.urgency);
+    }
+
+    if (typeof filter.minDaysLeft === "number" && Number.isFinite(filter.minDaysLeft)) {
+      sql += " AND days_left >= ?";
+      params.push(filter.minDaysLeft);
     }
 
     if (!filter.includeExpired) {
@@ -75,8 +86,8 @@ export class PolicyRepository {
       INSERT OR REPLACE INTO policies (
         id, title, channel, track, version, window, window_kind, window_start, window_end,
         days_left, urgency, benefit, helps_park, helps_enterprise, value_one_liner, citation,
-        company_ids, auth_status, hard_criteria, doc_no, full_body, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        company_ids, auth_status, hard_criteria, doc_no, full_body, raw_json, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
     `;
     this.conn.execute(sql, [
       policy.id,
@@ -99,7 +110,8 @@ export class PolicyRepository {
       policy.auth_status || "official_verified",
       JSON.stringify(policy.hard_criteria || []),
       policy.doc_no || "",
-      policy.full_body || ""
+      policy.full_body || "",
+      JSON.stringify(policy)
     ]);
   }
 
@@ -113,7 +125,7 @@ export class PolicyRepository {
       if (r.hard_criteria) hardCriteria = JSON.parse(r.hard_criteria);
     } catch {}
 
-    return {
+    return withRawRecord(r.raw_json, {
       id: r.id,
       title: r.title,
       channel: r.channel,
@@ -135,6 +147,6 @@ export class PolicyRepository {
       hard_criteria: hardCriteria,
       doc_no: r.doc_no,
       full_body: r.full_body
-    };
+    });
   }
 }

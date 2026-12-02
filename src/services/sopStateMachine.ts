@@ -6,6 +6,7 @@ import { AuditRepository } from "../repositories/auditRepository";
 import { DatabaseConnection } from "../db/connection";
 import { SopStatus, SopStepDef } from "../types/schema";
 import { SopMutationRequest, SopMutationResponse } from "../types/api";
+import { NotFoundError, ValidationError } from "./errors";
 
 export const SOP_STEPS: SopStepDef[] = [
   { id: "send", label: "发送", index: 0 },
@@ -38,10 +39,10 @@ export class SopStateMachine {
     const { match_id, action, operator = "OP-01", note } = req;
     const match = this.matchRepo.findById(match_id);
     if (!match) {
-      throw new Error(`Match not found for id: ${match_id}`);
+      throw new NotFoundError(`Match not found for id: ${match_id}`);
     }
 
-    let currentStep = match.sop_step;
+    const currentStep = match.sop_step;
     let nextStep = currentStep;
     let nextStatus: SopStatus = match.sop_status;
 
@@ -71,7 +72,9 @@ export class SopStateMachine {
         break;
 
       default:
-        throw new Error(`Unsupported SOP action: ${action}`);
+        throw new ValidationError(
+          `Unsupported SOP action: ${JSON.stringify(action)}. Expected one of: next, accept, reject, reset.`
+        );
     }
 
     const primaryAction = SOP_PRIMARY_ACTIONS[nextStep] || "标记已通过";

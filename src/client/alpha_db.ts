@@ -29,6 +29,20 @@ const SOP_ACTIONS = [
   "标记已通过"
 ];
 
+/**
+ * Mirrors `CONFIRM_STATE_BY_ACTION` in `src/services/confirmActions.ts`.
+ * This bundle is served as a plain browser script and must stay free of runtime
+ * `require` calls, so the map is duplicated; the server test suite asserts the
+ * two copies agree.
+ */
+const CLIENT_CONFIRM_STATES: Record<string, Match["state"]> = {
+  confirm: "符合",
+  reject: "排除",
+  escalate: "待审核",
+  submit: "待审核",
+  return: "待检验"
+};
+
 export interface ClientStore {
   meta: Record<string, any>;
   policies: Policy[];
@@ -381,7 +395,7 @@ export class AlphaDatabaseClient {
       };
     }
 
-    if (pathname === "/api/confirm" && method === "POST") {
+    if ((pathname === "/api/confirm" || pathname === "/api/review") && method === "POST") {
       const body = typeof opts.body === "string" ? JSON.parse(opts.body) : (opts.body || {});
       const m = this.store.matches.find(item => item.id === body.match_id);
       if (!m) throw new Error(`match_id not found: ${body.match_id}`);
@@ -392,6 +406,10 @@ export class AlphaDatabaseClient {
         m.draft = `【企服通知】您好，关于申报《${r?.title || m.label || "相关扶持政策"}》，园区专员已初审确认符合申报条件。申报窗口剩余约 ${r?.days_left || 5} 天，请及时与专员沟通补充材料。`;
       } else if (body.action === "reject") {
         m.state = "排除";
+      } else if (CLIENT_CONFIRM_STATES[body.action as string]) {
+        m.state = CLIENT_CONFIRM_STATES[body.action as string];
+      } else {
+        throw new Error(`Unsupported confirm action: ${JSON.stringify(body.action)}`);
       }
 
       this.store.confirm_logs.unshift({

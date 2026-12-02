@@ -1,8 +1,12 @@
 /**
  * AlphaFDE Studio — Radar Service (TypeScript)
+ *
+ * Reads radar items through the shared repository layer so the response is
+ * consistent with every other endpoint and reflects operator mutations
+ * immediately.
  */
-import { dbManager } from "../db/sqlite";
-import { Policy, UrgencyLevel } from "../types/schema";
+import { PolicyRepository } from "../repositories/policyRepository";
+import { UrgencyLevel } from "../types/schema";
 import { PolicyRadarParams, PolicyRadarResponse } from "../types/api";
 
 const URGENCY_RANK: Record<UrgencyLevel, number> = {
@@ -13,66 +17,26 @@ const URGENCY_RANK: Record<UrgencyLevel, number> = {
 };
 
 export class RadarService {
+  private static readonly policyRepo = new PolicyRepository();
+
   public static getRadarPolicies(params: PolicyRadarParams): PolicyRadarResponse {
-    let sql = "SELECT * FROM policies WHERE 1=1";
-    const sqlParams: any[] = [];
+    const includeExpired =
+      params.include_expired === "1" ||
+      params.include_expired === true ||
+      params.include_expired === "true";
 
-    if (params.channel) {
-      sql += " AND (channel = ? OR track = ?)";
-      sqlParams.push(params.channel, params.channel);
-    }
-
-    if (params.benefit === "park") {
-      sql += " AND helps_park = 1";
-    } else if (params.benefit === "enterprise") {
-      sql += " AND helps_enterprise = 1";
-    } else if (params.benefit === "both") {
-      sql += " AND (benefit = 'both' OR (helps_park = 1 AND helps_enterprise = 1))";
-    }
-
-    const incExpired = params.include_expired === "1" || params.include_expired === true || params.include_expired === "true";
-    if (!incExpired) {
-      sql += " AND urgency != 'expired'";
-    }
-
-    sql += " ORDER BY days_left ASC";
-
-    const rows = dbManager.queryAll<any>(sql, sqlParams);
-    const policies: Policy[] = rows.map(r => {
-      try {
-        return JSON.parse(r.raw_json);
-      } catch {
-        return {
-          id: r.id,
-          title: r.title,
-          channel: r.channel,
-          track: r.track,
-          days_left: r.days_left,
-          urgency: r.urgency as UrgencyLevel,
-          benefit: r.benefit,
-          value_one_liner: r.value_one_liner,
-          citation: r.citation,
-          company_ids: r.company_ids ? r.company_ids.split(",") : []
-        };
-      }
+    const policies = this.policyRepo.findAll({
+      channel: params.channel || undefined,
+      benefit: params.benefit || undefined,
+      includeExpired
     });
 
-    // In-memory sort by urgency rank then days_left
     policies.sort((a, b) => {
-      const ra = URGENCY_RANK[a.urgency] ?? 2;
-      const rb = URGENCY_RANK[b.urgency] ?? 2;
-      if (ra !== rb) return ra - rb;
+      const rankA = URGENCY_RANK[a.urgency] ?? 2;
+      const rankB = URGENCY_RANK[b.urgency] ?? 2;
+      if (rankA !== rankB) return rankA - rankB;
       return (a.days_left ?? 999) - (b.days_left ?? 999);
     });
-
-    // Count skipped expired if needed
-    let skipped = 0;
-    if (!incExpired) {
-      const totalCountRow = dbManager.queryOne<{ count: number }>(
-        "SELECT count(*) as count FROM policies WHERE urgency = 'expired'"
-      );
-      skipped = totalCountRow ? totalCountRow.count : 0;
-    }
 
     return {
       meta: {
@@ -81,20 +45,22 @@ export class RadarService {
         updated_at: new Date().toISOString()
       },
       items: policies,
-      skipped_expired: skipped
+      skipped_expired: includeExpired ? 0 : this.policyRepo.countExpired()
     };
   }
 
-  public static getPolicyBody(id: string): { id: string; title: string; body: string; citation: string } | null {
-    const row = dbManager.queryOne<any>("SELECT * FROM policies WHERE id = ?", [id]);
-    if (!row) return null;
-    let raw: any = {};
-    try { raw = JSON.parse(row.raw_json); } catch {}
+  public static getPolicyBody(
+    id: string
+  ): { id: string; title: string; body: string; citation: string } | null {
+    const policy = this.policyRepo.findById(id);
+    if (!policy) return null;
+
+    const fullBody = typeof policy.full_body === "string" ? policy.full_body.trim() : "";
     return {
-      id: row.id,
-      title: row.title,
-      body: raw.full_body || row.value_one_liner || "该项政策已归档核验，详情见官方发文原件。",
-      citation: row.citation || "西湖区科技企业信息平台"
+      id: policy.id,
+      title: policy.title,
+      body: fullBody || policy.value_one_liner || "该项政策已归档核验，详情见官方发文原件。",
+      citation: policy.citation || "西湖区科技企业信息平台"
     };
   }
 }

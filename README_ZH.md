@@ -50,7 +50,7 @@ src/server.ts               原生 Node HTTP 服务（不依赖 Web 框架）
                 └── alphafde.db      运行时 SQLite 库（自动生成，已 git 忽略）
 ```
 
-- 运行时：Node.js 22.5+（`node:sqlite`）、TypeScript 5.9，无生产依赖。
+- 运行时：Node.js 22.13+（`node:sqlite`）、TypeScript 5.9，无生产依赖。
 - 存储：原生 SQLite。数据库缺失时自动创建，并从 `static_db.json` 播种。
 - 静态模式：`index.html` 完全在浏览器内运行，无需后端。
 
@@ -60,15 +60,16 @@ src/server.ts               原生 Node HTTP 服务（不依赖 Web 框架）
 
 ### 环境要求
 
-- Node.js 22.5 及以上（建议 Node 24；早期 22.x 需以 `--experimental-sqlite` 启用 `node:sqlite`）
+- Node.js 22.13 及以上（`node:sqlite` 无需额外开关；建议 Node 24 LTS）。
+  Node 22.5–22.12 也可运行，但需以 `NODE_OPTIONS=--experimental-sqlite` 启动服务。
 - npm 10 及以上
 - Docker 24+ 与 Docker Compose v2（可选，用于容器部署）
 
 ### 本地运行
 
 ```bash
-git clone https://github.com/Alpha-FDE/AlphaFDE-Studio.git
-cd AlphaFDE-Studio
+git clone https://github.com/Alpha-FDE/yunguserver.git
+cd yunguserver
 npm ci
 npm run build
 npm start
@@ -76,11 +77,29 @@ npm start
 
 打开 `http://127.0.0.1:8766/`。
 
-运行测试：
+`PORT`、`HOST`、`DB_PATH` 或项目目录不正确时，`npm start` 会立即以可读的错误信息退出，
+不会带着半套配置启动。
+
+### 检查
 
 ```bash
-npm test
+npm run typecheck   # tsc --noEmit，strict
+npm run lint        # ESLint
+npm test            # 先构建，再针对临时数据库跑测试
+npm run check       # 以上全部
 ```
+
+`npm test` 不会触碰 `./alphafde.db`：测试在系统临时目录下自建数据库，用随机空闲端口拉起
+`dist/server.js`，并断言畸形请求会返回错误码而不是让进程崩溃。
+
+### 开发
+
+```bash
+npm run watch   # 终端 1：改动即重新编译
+npm run dev     # 终端 2：运行 dist/server.js，文件变化时自动重启
+```
+
+首次请先执行一次 `npm run build`，确保 `dist/` 存在。
 
 ### Docker
 
@@ -91,6 +110,7 @@ docker compose up -d --build
 
 SQLite 数据库持久化在 `radar-data` 卷的 `/data/alphafde.db`。
 健康检查使用 Node 内置 `fetch` 探测 `/api/health`，无需额外安装镜像包。
+容器只运行 HTTP 服务，不在容器内调度任何定时任务。
 
 ### 静态模式
 
@@ -104,28 +124,48 @@ SQLite 数据库持久化在 `radar-data` 卷的 `/data/alphafde.db`。
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `PORT` | `8766` | HTTP 监听端口 |
+| `PORT` | `8766` | HTTP 监听端口（`0` 表示随机空闲端口） |
 | `HOST` | `0.0.0.0` | HTTP 绑定地址 |
-| `DB_PATH` | `./alphafde.db` | SQLite 文件路径；缺失时自动创建并播种 |
-| `ALLNET_API_KEY` | 空 | 可选媒体热点增强；留空即关闭 |
-| `TIKHUB_API_KEY` | 空 | 可选媒体热点增强；留空即关闭 |
+| `DB_PATH` | `./alphafde.db` | SQLite 文件路径；缺失时自动创建并播种。父目录必须已存在 |
+| `ALPHAFDE_HOME` | 自动探测 | 项目根目录，仅在编译产物被移动时需要 |
 
 本地覆盖时复制 `.env.example` 为 `.env`。切勿提交 `.env`。
+
+取值非法时启动即失败，并给出行名与期望格式的 `[ConfigurationError]` 信息，例如：
+
+```
+[ConfigurationError] Invalid PORT "abc": expected an integer between 0 and 65535 (received a non-numeric value).
+```
 
 ---
 
 ## API
 
+下列 `GET` 接口均为只读；`POST` 接口写入 SQLite，任意读取接口都能立刻看到结果。
+
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
 | GET | `/api/health` | 健康探针与记录数 |
-| GET | `/api/dashboard` | 运营看板汇总 |
-| GET | `/api/policy_radar?channel=` | 按通道查询雷达条目 |
+| GET | `/api/dashboard` | 运营看板汇总与漏斗 |
+| GET | `/api/policy_radar?channel=&benefit=&include_expired=` | 按通道与收益范围查询雷达条目 |
+| GET | `/api/policy_body?id=` | 单条雷达条目的全文与依据 |
 | GET | `/api/policy_match?company_id=` | 单企业匹配结果 |
 | GET | `/api/policy_match_for?radar_id=&benefit=` | 单条目下的适企清单 |
 | GET | `/api/company_profile?company_id=` | 企业画像与材料状态 |
-| POST | `/api/sop` | 推进匹配项的 SOP 状态机 |
+| GET | `/api/corp_home?company_id=` | 企业端门户数据 |
+| GET | `/api/companies?size_band=&direction=` | 企业底账 |
+| GET | `/api/match_board?state=&benefit=` | 匹配看板与分状态计数 |
+| GET | `/api/media_hotspots` | 媒体热点面板（离线演示数据） |
+| POST | `/api/sop` | 推进 SOP 状态机：`next` / `accept` / `reject` / `reset` |
+| POST | `/api/confirm`、`/api/review` | 匹配处置：`confirm` / `reject` / `escalate` / `submit` / `return` |
+| POST | `/api/remind` | 记录一次触达备注；不会真的发送任何消息 |
 | GET | `/skills.md` | Agent 技能契约 |
+
+请求始终返回明确的错误码而非崩溃：畸形 URL、畸形 JSON、未知 action 或缺少参数返回 `400`，
+路径穿越返回 `403`，记录不存在返回 `404`，请求体超过 1 MiB 返回 `413`；两个工作台草稿路由
+（`POST /api/radar` 与 `POST /api/attract/handover`）本运行时不做持久化，返回 `501`。
+
+`/api/media_hotspots` 返回固定的离线样例，本构建不配置也不调用任何外部媒体接口。
 
 ---
 
@@ -136,7 +176,13 @@ node dist/cli.js list [channel]        # 政策雷达清单
 node dist/cli.js companies             # 企业底账
 node dist/cli.js match <company_id>    # 单企业匹配与 SOP 状态
 node dist/cli.js stats                 # 看板统计
+node dist/cli.js db:reset [--force]    # 删除数据库并从 static_db.json 重新播种
 ```
+
+当库中已有 confirm / review / remind / SOP 审计记录时，`db:reset` 会拒绝执行；确认丢弃请加
+`--force`。这是 schema 变更后的官方恢复路径，取代了已删除的 Python 数据构建脚本。
+
+请先执行 `npm run build`，或直接用 `npm run db:reset`（会先编译再重置）。
 
 ---
 
@@ -154,7 +200,9 @@ node dist/cli.js stats                 # 看板统计
 
 ```
 src/            TypeScript 服务、services、repositories 与数据库层
-scripts/        数据构建、导出与抓取工具
+src/client/     index.html 使用的浏览器内数据层（sql.js）
+scripts/        sync-client-db.mjs（保持 alpha_db.js 与构建产物一致）与可选的
+                daily_policy_cron.sh 包装脚本；它调用的清洗管线未随仓库提供
 policies/       政策条目的 Markdown 源笔记
 screenshots/    文档使用的产品截图
 logos/          品牌与平台标识

@@ -15,6 +15,9 @@ import {
   CompanyProfileResponse
 } from "../types/api";
 import { SOP_STEPS, SOP_PRIMARY_ACTIONS } from "./sopStateMachine";
+import { policyMatchesBenefit } from "./benefitFilter";
+import { resolveConfirmState } from "./confirmActions";
+import { NotFoundError } from "./errors";
 
 export class MatchingEngine {
   private matchRepo: MatchRepository;
@@ -63,7 +66,11 @@ export class MatchingEngine {
     const policy = this.policyRepo.findById(radarId);
     if (!policy) return null;
 
-    const matches = this.matchRepo.findByRadarId(radarId);
+    // `benefit` is a documented scope filter: an item that does not serve the
+    // requested side has no eligible companies.
+    const matches = policyMatchesBenefit(policy, benefit)
+      ? this.matchRepo.findByRadarId(radarId)
+      : [];
     const isUrgent = policy.urgency === "urgent";
 
     const items = matches.map(m => {
@@ -106,20 +113,18 @@ export class MatchingEngine {
     const { company_id, match_id, action, operator } = req;
     const match = this.matchRepo.findById(match_id);
     if (!match) {
-      throw new Error(`Match not found for id: ${match_id}`);
+      throw new NotFoundError(`Match not found for id: ${match_id}`);
     }
 
-    let nextState: MatchState = match.state;
+    // Throws on an unknown action instead of reporting a no-op as success.
+    const nextState: MatchState = resolveConfirmState(action);
     let draft: string | null = match.draft || null;
 
     if (action === "confirm") {
-      nextState = "符合";
       const policy = this.policyRepo.findById(match.radar_id);
       const title = policy?.title || match.label || "相关扶持政策";
       const days = policy?.days_left ?? 5;
       draft = `【企服通知】您好，关于申报《${title}》，园区专员已初审确认符合申报条件。申报窗口剩余约 ${days} 天，请及时与专员沟通补充材料。`;
-    } else if (action === "reject") {
-      nextState = "排除";
     }
 
     this.conn.transaction(() => {

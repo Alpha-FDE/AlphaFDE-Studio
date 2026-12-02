@@ -1,7 +1,7 @@
 /**
  * AlphaFDE Studio — API Interfaces
  */
-import { Policy, Company, Match, DashboardStats, SopStepDef } from "./schema";
+import { Policy, Company, Match, SopStepDef } from "./schema";
 
 export interface HealthResponse {
   ok: boolean;
@@ -86,7 +86,8 @@ export interface SopMutationResponse {
 export interface ConfirmMutationRequest {
   company_id: string;
   match_id: string;
-  action: "confirm" | "reject" | "escalate";
+  /** See `src/services/confirmActions.ts` for the resulting state of each action. */
+  action: "confirm" | "reject" | "escalate" | "submit" | "return";
   operator: string;
 }
 

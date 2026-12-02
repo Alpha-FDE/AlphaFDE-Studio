@@ -2,7 +2,19 @@
  * AlphaFDE Studio — Match SQL Repository
  */
 import { DatabaseConnection } from "../db/connection";
+import { withRawRecord } from "../db/rowJson";
 import { Match, MatchState, SopStatus } from "../types/schema";
+
+/** Columns added by JOIN clauses; carried through so callers can render labels. */
+const JOIN_COLUMNS = [
+  "company_name",
+  "company_code",
+  "company_direction",
+  "radar_title",
+  "radar_channel",
+  "radar_urgency",
+  "radar_days_left"
+] as const;
 
 export class MatchRepository {
   private conn: DatabaseConnection;
@@ -94,7 +106,7 @@ export class MatchRepository {
   }
 
   private mapRowToMatch(r: any): Match {
-    return {
+    const normalized: Record<string, any> = {
       id: r.id,
       company_id: r.company_id,
       radar_id: r.radar_id,
@@ -108,7 +120,15 @@ export class MatchRepository {
       draft: r.draft,
       citation: r.citation,
       conflict: r.conflict === 1,
-      conflicts: r.conflict_radar_id ? [{ radar_id: r.conflict_radar_id, title: "互斥政策项" }] : []
+      conflicts: r.conflict_radar_id
+        ? [{ radar_id: r.conflict_radar_id, title: "互斥政策项" }]
+        : []
     };
+
+    for (const column of JOIN_COLUMNS) {
+      if (r[column] !== undefined) normalized[column] = r[column];
+    }
+
+    return withRawRecord(r.raw_json, normalized) as Match;
   }
 }
