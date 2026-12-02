@@ -53,7 +53,7 @@ src/server.ts               Native Node HTTP server (no web framework)
                 └── alphafde.db      Runtime SQLite database (generated, git-ignored)
 ```
 
-- Runtime: Node.js 22.5+ (`node:sqlite`), TypeScript 5.9, zero production dependencies.
+- Runtime: Node.js 22.13+ (`node:sqlite`), TypeScript 5.9, zero production dependencies.
 - Storage: native SQLite. The database is created and seeded from `static_db.json` automatically.
 - Static mode: `index.html` runs entirely in the browser and can be opened without a backend.
 
@@ -63,15 +63,16 @@ src/server.ts               Native Node HTTP server (no web framework)
 
 ### Requirements
 
-- Node.js 22.5 or newer (Node 24 recommended; early Node 22.x exposes `node:sqlite` behind `--experimental-sqlite`)
+- Node.js 22.13 or newer (`node:sqlite` is available without flags; Node 24 LTS recommended).
+  Node 22.5–22.12 also works if you start the server with `NODE_OPTIONS=--experimental-sqlite`.
 - npm 10 or newer
 - Docker 24+ and Docker Compose v2 (optional, for container deployment)
 
 ### Local
 
 ```bash
-git clone https://github.com/Alpha-FDE/AlphaFDE-Studio.git
-cd AlphaFDE-Studio
+git clone https://github.com/Alpha-FDE/yunguserver.git
+cd yunguserver
 npm ci
 npm run build
 npm start
@@ -79,11 +80,30 @@ npm start
 
 Open `http://127.0.0.1:8766/`.
 
-Run the test suite:
+`npm start` fails fast with a readable message when `PORT`, `HOST`, `DB_PATH` or the project
+layout is wrong; it never starts half-configured.
+
+### Checks
 
 ```bash
-npm test
+npm run typecheck   # tsc --noEmit, strict
+npm run lint        # ESLint
+npm test            # builds, then runs the suite against a temporary database
+npm run check       # all of the above
 ```
+
+`npm test` never touches `./alphafde.db`: the suite provisions its own database under the OS
+temp directory, spawns `dist/server.js` on an ephemeral port, and asserts that malformed
+requests are answered rather than crashing the process.
+
+### Development
+
+```bash
+npm run watch   # terminal 1 — recompile on change
+npm run dev     # terminal 2 — run dist/server.js and restart when it changes
+```
+
+Run `npm run build` once first so `dist/` exists.
 
 ### Docker
 
@@ -94,6 +114,7 @@ docker compose up -d --build
 
 The SQLite database is persisted in the `radar-data` volume at `/data/alphafde.db`.
 The health check probes `/api/health` with Node's built-in `fetch`; no extra image packages are required.
+The container runs the HTTP server only: no cron job is scheduled inside it.
 
 ### Static mode
 
@@ -107,28 +128,52 @@ It loads `sql.js` from a CDN, so it needs network access on first load.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `PORT` | `8766` | HTTP listen port |
+| `PORT` | `8766` | HTTP listen port (`0` picks a free port) |
 | `HOST` | `0.0.0.0` | HTTP bind address |
-| `DB_PATH` | `./alphafde.db` | SQLite file path; created and seeded if missing |
-| `ALLNET_API_KEY` | empty | Optional media-hotspot enrichment; leave empty to disable |
-| `TIKHUB_API_KEY` | empty | Optional media-hotspot enrichment; leave empty to disable |
+| `DB_PATH` | `./alphafde.db` | SQLite file path; created and seeded if missing. The parent directory must exist |
+| `ALPHAFDE_HOME` | auto-detected | Project root, only needed when the compiled output is relocated |
 
 Copy `.env.example` to `.env` for local overrides. Never commit `.env`.
+
+Invalid values stop startup with a `[ConfigurationError]` message naming the variable and what was
+expected, for example:
+
+```
+[ConfigurationError] Invalid PORT "abc": expected an integer between 0 and 65535 (received a non-numeric value).
+```
 
 ---
 
 ## API surface
 
+Every `GET` route below is read-only. `POST` routes write to the SQLite database and are visible to
+the next read on any endpoint.
+
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/api/health` | Health probe and record counts |
-| GET | `/api/dashboard` | Operator dashboard summary |
-| GET | `/api/policy_radar?channel=` | Radar items by channel |
+| GET | `/api/dashboard` | Operator dashboard summary and funnel |
+| GET | `/api/policy_radar?channel=&benefit=&include_expired=` | Radar items by channel and benefit scope |
+| GET | `/api/policy_body?id=` | Full text and citation for one radar item |
 | GET | `/api/policy_match?company_id=` | Match result for one company |
 | GET | `/api/policy_match_for?radar_id=&benefit=` | Companies eligible for one radar item |
 | GET | `/api/company_profile?company_id=` | Company profile and evidence state |
-| POST | `/api/sop` | Advance the SOP state machine for a match |
+| GET | `/api/corp_home?company_id=` | Company-facing portal payload |
+| GET | `/api/companies?size_band=&direction=` | Company ledger |
+| GET | `/api/match_board?state=&benefit=` | Match board with per-state counts |
+| GET | `/api/media_hotspots` | Media hotspot panel (offline demo payload) |
+| POST | `/api/sop` | Advance the SOP state machine: `next` / `accept` / `reject` / `reset` |
+| POST | `/api/confirm`, `/api/review` | Confirm/reject/escalate a match: `confirm` / `reject` / `escalate` / `submit` / `return` |
+| POST | `/api/remind` | Record an outreach note; never sends anything |
 | GET | `/skills.md` | Agent skill contract |
+
+Requests are answered with a documented status code rather than a crash: `400` for a malformed URL,
+malformed JSON body, unknown action or missing parameter, `403` for path traversal, `404` for an
+unknown record, `413` for a body over 1 MiB, and `501` for the two workspace draft routes
+(`POST /api/radar` and `POST /api/attract/handover`) that this runtime does not persist.
+
+`/api/media_hotspots` returns a fixed offline sample. No external media API is configured or called
+by this build.
 
 ---
 
@@ -139,7 +184,14 @@ node dist/cli.js list [channel]        # radar inventory
 node dist/cli.js companies             # company ledger
 node dist/cli.js match <company_id>    # matches and SOP state for one company
 node dist/cli.js stats                 # dashboard statistics
+node dist/cli.js db:reset [--force]    # drop the database and re-seed from static_db.json
 ```
+
+`db:reset` refuses to run while the database still holds confirm, review, remind or SOP audit
+rows; pass `--force` to discard them. It is the supported recovery path after a schema change,
+and it replaces the removed Python data-build scripts.
+
+Run `npm run build` first, or use `npm run db:reset`, which does the same thing after compiling.
 
 ---
 
@@ -158,7 +210,9 @@ node dist/cli.js stats                 # dashboard statistics
 
 ```
 src/            TypeScript server, services, repositories, database layer
-scripts/        Data build, export and fetch utilities
+src/client/     In-browser database layer used by index.html (sql.js)
+scripts/        sync-client-db.mjs (keeps alpha_db.js in step with the build) and the optional
+                daily_policy_cron.sh wrapper; the pipeline it calls is not shipped here
 policies/       Markdown source notes for policy entries
 screenshots/    Product screenshots used in documentation
 logos/          Brand and platform marks

@@ -2,6 +2,7 @@
  * AlphaFDE Studio — Company SQL Repository
  */
 import { DatabaseConnection } from "../db/connection";
+import { withRawRecord } from "../db/rowJson";
 import { Company } from "../types/schema";
 
 export interface CompanyFilter {
@@ -69,8 +70,8 @@ export class CompanyRepository {
       INSERT OR REPLACE INTO companies (
         id, code, display_name, alias, logo, direction, direction_tag, industry,
         size_band, headcount_range, funding_stage, address, contact_lead, contact_phone,
-        service_needs, headcount_bands_json, fields_json, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        service_needs, headcount_bands_json, fields_json, raw_json, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
     `;
     this.conn.execute(sql, [
       company.id,
@@ -89,7 +90,8 @@ export class CompanyRepository {
       company.contact_phone || "",
       (company.service_needs || []).join(","),
       JSON.stringify(company.headcount_bands || {}),
-      JSON.stringify(company.fields || {})
+      JSON.stringify(company.fields || {}),
+      JSON.stringify(company)
     ]);
   }
 
@@ -99,7 +101,7 @@ export class CompanyRepository {
     try { if (r.headcount_bands_json) headcountBands = JSON.parse(r.headcount_bands_json); } catch {}
     try { if (r.fields_json) fields = JSON.parse(r.fields_json); } catch {}
 
-    return {
+    return withRawRecord(r.raw_json, {
       id: r.id,
       code: r.code,
       display_name: r.display_name,
@@ -119,6 +121,6 @@ export class CompanyRepository {
       headcount_bands: headcountBands,
       fields,
       match_count: r.match_count || 0
-    };
+    });
   }
 }

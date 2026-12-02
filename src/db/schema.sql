@@ -29,6 +29,9 @@ CREATE TABLE IF NOT EXISTS policies (
     hard_criteria TEXT,
     doc_no TEXT,
     full_body TEXT,
+    -- Full source record as published in the seed. Keeps channel-specific fields
+    -- (agency, amount_label, event dates, media thumbnails) that have no column.
+    raw_json TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -56,6 +59,7 @@ CREATE TABLE IF NOT EXISTS companies (
     service_needs TEXT,
     headcount_bands_json TEXT,
     fields_json TEXT,
+    raw_json TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -78,6 +82,7 @@ CREATE TABLE IF NOT EXISTS matches (
     citation TEXT,
     conflict INTEGER NOT NULL DEFAULT 0,
     conflict_radar_id TEXT,
+    raw_json TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE,

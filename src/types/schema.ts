@@ -89,6 +89,14 @@ export interface Match {
   radar?: Policy;
   conflicts?: Array<{ radar_id: string; title: string }>;
   conflict?: boolean;
+  /** Join columns, present when the query joined companies/policies. */
+  company_name?: string;
+  company_code?: string;
+  company_direction?: string;
+  radar_title?: string;
+  radar_channel?: string;
+  radar_urgency?: UrgencyLevel;
+  radar_days_left?: number;
 }
 
 export interface SopLog {

@@ -1,5 +1,4 @@
-version: "3.8"
-
+# Docker Compose v2 (the `version` field is obsolete and intentionally omitted).
 services:
   ops-console:
     build:
@@ -11,8 +10,9 @@ services:
       - "${PORT:-8766}:8766"
     environment:
       - PORT=8766
+      # Must live inside the mounted volume, otherwise the seeded database
+      # disappears on every container rebuild.
       - DB_PATH=/data/alphafde.db
-      - AUTO_CRON=true
       - TZ=Asia/Shanghai
     volumes:
       # 持久化 SQLite 运行库（首次启动自动从 static_db.json 播种）

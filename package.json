@@ -4,14 +4,26 @@
   "description": "云谷企服雷达智能匹配系统 · Fullstack TypeScript Engine",
   "main": "dist/server.js",
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/sync-client-db.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "check": "npm run typecheck && npm run lint && npm run build && node dist/test.js",
     "start": "node dist/server.js",
-    "dev": "tsc -w",
-    "test": "node dist/test.js"
+    "dev": "node --watch dist/server.js",
+    "watch": "tsc -w",
+    "pretest": "npm run build",
+    "test": "node dist/test.js",
+    "db:reset": "node dist/cli.js db:reset"
+  },
+  "engines": {
+    "node": ">=22.13.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.1",
     "@types/node": "^22.20.4",
-    "typescript": "^5.9.3"
+    "eslint": "^9.39.1",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.46.2"
   },
   "license": "Apache-2.0"
 }

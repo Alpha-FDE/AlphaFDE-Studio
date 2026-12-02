@@ -4015,13 +4015,19 @@
         `<button class="chip ${mediaTime === t.id ? "on" : ""}" data-media-time="${t.id}">${t.label}</button>`
       ).join("");
       const notices = [];
+      const seenNotice = new Set();
+      function pushNotice(text, ok) {
+        if (!text || seenNotice.has(text)) return;
+        seenNotice.add(text);
+        notices.push(`<div class="media-banner${ok ? " ok" : ""}">${esc(text)}</div>`);
+      }
       if (mediaMeta && mediaMeta.allnet_notice) {
-        notices.push(`<div class="media-banner">Allnet：${esc(mediaMeta.allnet_notice)} · 鉴权头 <code>X-API-Key</code> · 环境变量 <code>ALLNET_API_KEY</code>（勿入库）。</div>`);
+        pushNotice(`Allnet · ${mediaMeta.allnet_notice}`);
       } else if (mediaMeta && mediaMeta.allnet_configured) {
-        notices.push(`<div class="media-banner ok">Allnet OpenAPI 已接通 · 主数据源</div>`);
+        pushNotice("Allnet OpenAPI 已接通 · 主数据源", true);
       }
       if (mediaMeta && mediaMeta.tikhub_notice) {
-        notices.push(`<div class="media-banner">TikHub：${esc(mediaMeta.tikhub_notice)} · <code>TIKHUB_API_KEY</code></div>`);
+        pushNotice(`TikHub · ${mediaMeta.tikhub_notice}`);
       }
       const notice = notices.join("");
       const sources = (mediaMeta && mediaMeta.sources || []).map((s) => {
@@ -4087,7 +4093,7 @@
       }
 
       paint(`
-        <p class="hint">媒体信息热点 · 主源 Allnet OpenAPI · 补充 TikHub / RSS · 筛 AI/政策向 · 默认自 2025-09</p>
+        <p class="hint">媒体信息热点 · 离线演示数据（未接入外部媒体接口）· 筛 AI/政策向</p>
         <div class="filter-row"><span class="lbl">时间</span>${timeChips}</div>
         <div class="filter-row"><span class="lbl">来源</span>${srcChips}</div>
         <div class="filter-row"><span class="lbl">关键词</span>${kwChips}</div>

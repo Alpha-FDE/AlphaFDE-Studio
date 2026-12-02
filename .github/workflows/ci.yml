@@ -15,7 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: [24.x]
+        # 22.x is the documented minimum runtime; 24.x is what the container ships.
+        node-version: [22.x, 24.x]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -29,8 +30,19 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Type-check and build
+      - name: Lint
+        run: npm run lint
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Build
         run: npm run build
+
+      - name: Verify the served browser bundle is committed
+        # `npm run build` regenerates alpha_db.js from src/client/alpha_db.ts.
+        # A diff here means the committed copy was stale.
+        run: git diff --exit-code -- alpha_db.js
 
       - name: Run tests
         run: npm test

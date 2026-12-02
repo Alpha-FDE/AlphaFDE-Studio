@@ -243,3 +243,68 @@ GitHub Licensee 因此识别为 Other。
 - 未做二进制逆向；`alphafde.db` 以 SQLite 查询与 `.dump` 文本方式检查。
 - 本机无 Docker，容器仅做配置级验证，未做镜像构建与运行验证。
 - 审计不覆盖 GitHub 远端设置、Actions secrets、域名与部署环境。
+
+---
+
+## 9. 工程基建打磨复核（2026-12-02）
+
+分支：`AlphaFDE/yunguserver-infra-polish`。本轮只做本地修改与本地验证：未提交、未推送、未合并
+PR、未改动 GitHub 仓库设置、未调用付费外部接口、未读取或输出任何密钥。
+
+### 9.1 本轮定位并修复的真实缺陷
+
+| 编号 | 类型 | 位置 | 现象（修复前，已实测复现） | 处置 |
+| --- | --- | --- | --- | --- |
+| P1 | 迁移静默失效 | `src/db/connection.ts` | `ALTER TABLE … ADD COLUMN … DEFAULT (datetime('now'))` 被 SQLite 拒绝（默认值必须是常量），旧库的 `created_at`、`raw_json` 等列永远补不上——原有迁移函数从未真正生效 | 改为常量默认值的 `ADDITIVE_COLUMNS`，时间列由独立的 `ADDITIVE_BACKFILLS` 回填；顺序固定为先补列、再执行 `schema.sql` |
+| P2 | 双数据库层（split-brain） | `src/db/sqlite.ts`（已删除） | 两套代码对同一个 `alphafde.db` 使用互不兼容的 schema；首次之后的任何一次运行，`/api/match_board` 都会 500（`no such column: raw_json`） | 删除遗留 `SqliteManager` / `dbManager` 单例，`DatabaseConnection` 成为唯一入口 |
+| P3 | 远程可致进程退出 | `src/server.ts` | `GET /screenshots/`、`GET /logos/`（目录路径）直接读目录抛异常退出；畸形百分号编码路径（如 `/%E0%A4%A`）同样终止进程 | 目录返回 404、编码错误返回 400；补 `clientError` 处理与响应流错误处理，进程不再退出 |
+| P4 | 无请求体上限与超时 | `src/server.ts` | POST 请求体可无限缓冲 | 1 MiB 上限，超出返回 413；`requestTimeout=30s`、`headersTimeout=15s` |
+| P5 | 文档化参数未生效 | `policyRepository.ts`、`radarService.ts`、`matchingEngine.ts` | `urgency`（`skills.md` 写明）、`minDaysLeft`（仓储过滤器）、`benefit`（`skills.md` / UI 筛选项）被声明却从不参与查询 | 落实为 SQL 过滤与 `policyMatchesBenefit()`（与 SQL 判定同语义，并有对照单测） |
+| P6 | 写接口假装成功 | `matchingEngine.ts`、`sopStateMachine.ts`、`src/server.ts` | `/api/review` 的 `submit` / `return` 与 `/api/confirm` 的 `escalate` 返回成功但不改状态；未知 action 也返回 200 | 全部动作改为真实状态迁移（→ `待审核` / `待检验`），未知 action 返回 400 |
+| P7 | 原始字段丢失 | `policies` / `companies` / `matches` | 通道特有字段（`event_start`、`amount_label`、媒体缩略图等）无对应列，读接口整段丢失 | 新增 `raw_json` 列与 `withRawRecord()` 原样透传，旧库自动回填 |
+| P8 | 启动期无校验 | 进程入口 | `PORT=abc`、父目录不可写的 `DB_PATH` 等只在运行中以驱动堆栈暴露 | 新增 `src/config.ts`：启动即校验，以 `[ConfigurationError] …` 退出（exit 1） |
+| P9 | 媒体面板暗示不存在的接入 | `src/server.ts`、`index.html` | UI 横幅声称「鉴权头 X-API-Key · 环境变量 `ALLNET_API_KEY`」，但仓库中没有任何代码读取该变量 | 改为如实说明：离线演示数据、未接入外部媒体接口 |
+
+### 9.2 删除的失效/有害脚本
+
+| 文件 | 问题 |
+| --- | --- |
+| `scripts/build_sqlite_db.py` | 用与后端不兼容的旧 DDL 重建 `alphafde.db`，运行后必然触发 P1/P2 的 500 |
+| `scripts/export_static_db.py` | `import server`，该模块在本仓库不存在，必然 ImportError |
+| `scripts/fetch_public_events.py` | `from public_events import …`，该模块不存在，必然 ImportError |
+
+替代路径：`npm run db:reset`（`node dist/cli.js db:reset [--force]`）。库中已有审计记录时默认拒绝，
+需显式 `--force`。`scripts/daily_policy_cron.sh` 保留为外部管线的包装脚本，已去掉 `set -e`，
+保证失败也会写入审计日志，并在文件头说明其调用的管线未随仓库提供。
+
+### 9.3 开发者体验一致化
+
+- `README.md` / `README_ZH.md`：Node 版本要求由 22.5+ 更正为 22.13+（`node:sqlite` 免开关），
+  clone 地址更正为本仓库实际地址，环境变量表删除两个从未被读取的变量、补 `ALPHAFDE_HOME`，
+  API 表补齐 8 个真实路由并标注 `POST /api/radar`、`POST /api/attract/handover` 返回 501，
+  CLI 增补 `db:reset`，目录结构说明与现状对齐。
+- `skills.md`：新增运行时范围说明；标注 `/api/public_events_refresh`、`/api/coop_requests` 在
+  本仓库不存在，`/api/media_hotspots` 为离线演示数据，审计留痕落在 SQLite 而非 `*.jsonl`。
+- `.env.example`：只保留真正生效的 4 个变量。`docker-compose.yml`：移除废弃的 `version` 字段与
+  无人读取的 `AUTO_CRON`。
+- `package.json`：新增 `typecheck`、`lint`、`check`、`watch`、`db:reset` 脚本与
+  `engines.node >= 22.13.0`；新增 ESLint 9 flat config。
+- `.github/workflows/ci.yml`：矩阵改为 22.x / 24.x，步骤为 `npm ci` → lint → typecheck → build →
+  `git diff --exit-code -- alpha_db.js`（生成物漂移检查）→ test。
+
+### 9.4 验证记录（真实命令与退出码）
+
+| 检查 | 命令 | 结果 |
+| --- | --- | --- |
+| 类型检查 | `npm run typecheck` | 退出码 0（`tsc --noEmit`，strict） |
+| Lint | `npm run lint` | 退出码 0（ESLint 9） |
+| 构建 | `npm run build` | 退出码 0（`tsc` + 同步 `alpha_db.js`，无漂移） |
+| 测试（Node 24） | `npm test` | 44/44 通过，退出码 0（Node 24.21.0） |
+| 测试（Node 22） | `npx node@22 dist/test.js` | 44/44 通过，退出码 0（Node 22.23.5，验证 engines 下限） |
+| 全量门禁 | `npm run check` | 退出码 0 |
+| 旧库就地升级 | 测试套件 `legacy database upgrade` | 2/2 通过：分别用去掉 `raw_json` 的旧 `schema.sql` 与旧 Python 构建器的 DDL 造库，服务读取、写入、审计、看板全部正常 |
+| 崩溃回归 | 测试套件 `http` | 畸形编码 400、目录 404、超限 413，进程保持存活 |
+| 路由真实性 | 本地实跑 | `/api/public_events_refresh` 404、`/api/coop_requests` 404、`/api/media_hotspots` 200 且 `items[].is_sample=true` |
+
+本轮未做：Docker 镜像实跑（本机无 Docker CLI）、GitHub Actions 实跑（仅本地等价命令）、
+历史体积清理（破坏性操作，仍属第 7 节所有者事项）。

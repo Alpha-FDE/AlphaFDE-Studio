@@ -18,6 +18,13 @@ Agent 按下文 API 调用即可。本地调试：`http://127.0.0.1:8766`（仅�
 
 样例声明：脱敏虚构企业，非平台数据接入；不读私人微信；专员确认后才出触达草稿。
 
+> **本仓库运行时说明（重要）**：本文件描述的是托管演示站的接口契约。当前仓库的 Node 运行时
+> 实现了其中大部分只读接口与 `sop` / `confirm` / `review` / `remind` 写接口，但**不包含**任何
+> 外部抓取或媒体接入：`/api/public_events_refresh` 与 `/api/coop_requests` 不存在（返回 404），
+> `/api/media_hotspots` 返回固定的离线演示数据（不读取 `ALLNET_API_KEY` / `TIKHUB_API_KEY`），
+> 审计留痕写入 SQLite（`sop_logs` / `confirm_logs` 表），不再是 `*.jsonl` 文件。
+> 下文凡标注「本仓库未实现」的命令，直接调用会失败。
+
 ---
 
 ## 预设提问模板（复制即用）
@@ -71,7 +78,7 @@ Agent 按下文 API 调用即可。本地调试：`http://127.0.0.1:8766`（仅�
 
 **提示词**：
 ```
-调 policy_radar?channel=公开活动；必要时先 public_events_refresh。
+调 policy_radar?channel=公开活动；必要时先 public_events_refresh（本仓库未实现，跳过即可）。
 筛选：urgency≠expired；可选方向={{方向关键词}}；benefit={{both|enterprise|park}}。
 一次输出：① 报名清单（标题 / 窗口 / days_left / value_one_liner / citation）≤7 条 ② 今日优先 1 条及理由一句 ③ 过期跳过数（skipped_expired）。
 ```
@@ -130,16 +137,19 @@ curl -fsSL -A "Mozilla/5.0" https://cp1024-alphafde-studio.ms.show/skills.md
 - **窗口派生**：每条含 `days_left`（距 `window_end` 的天数，可负）、`urgency`：`urgent`（≤14 天）/ `watch`（≤45 天）/ `ok` / `expired`；列表按 urgency 升序（紧急在前）
 - **过时默认隐藏**：`urgency=expired` 或 `stale=true` 的条目默认不进 `items`；出参含 `skipped_expired`。需要历史时加 `include_expired=1`
 - **公开活动日更**：`GET /api/public_events_refresh` 或 `python3 scripts/fetch_public_events.py` → 写 `public_events_cache.json`，自动合并进 `channel=公开活动`（`source.note=agent_daily`）；失败诚实降级不编造
+  - **本仓库未实现**：该端点不存在，`scripts/fetch_public_events.py` 已删除。公开活动条目来自 `static_db.json` 种子，不自动刷新
 
 ## 1b. `media_hotspots`（媒体信息热点）
 
 - `GET /api/media_hotspots?q=&source=&since=&days=&refresh=`（兼容 `/api/media_hot`）
+- **本仓库当前返回固定的离线演示数据**：`meta.source="demo"`、`meta.allnet_configured=false`、
+  每条 `items[].is_sample=true`；不读取任何密钥、不发起外部请求
 - 默认时间窗 `since=2025-09-01`；UI chip：近7天 / 近30天 / 自2025-09 / 全部(≤180天)
-- **主源 Allnet OpenAPI** `https://api.allnet.hot/api/open/v1`，鉴权头 `X-API-Key`，密钥环境变量 `ALLNET_API_KEY`
+- **托管演示站的主源 Allnet OpenAPI** `https://api.allnet.hot/api/open/v1`，鉴权头 `X-API-Key`，密钥环境变量 `ALLNET_API_KEY`
   - 路径：`GET /sources` · `GET /sources/search?keyword=` · `GET /sources/data?id=`
 - 补充：TikHub（`TIKHUB_API_KEY`）/ 公开 RSS；无密钥或 VIP 限制时诚实降级，不假称已连
 - 出参含 `allnet_notice` / `tikhub_notice`；**从不回显密钥**
-- Agent 可每日：`curl -fsS 'https://cp1024-alphafde-studio.ms.show/api/public_events_refresh'` 刷新公开活动
+- Agent 可每日：`curl -fsS 'https://cp1024-alphafde-studio.ms.show/api/public_events_refresh'` 刷新公开活动（**本仓库未实现该端点**）
 
 ## 1c. `policy_match_for`（政策 → 企业）
 
@@ -170,7 +180,7 @@ curl -fsSL -A "Mozilla/5.0" https://cp1024-alphafde-studio.ms.show/skills.md
 - `accept`：仅当前步为「企业接受」时可用
 - `reject`：终态旁路「未通过」
 - `reset`：退回上一步（终态则重置为可继续）
-- 落盘 `sop_log.jsonl`；进程启动从日志恢复。旧 `POST /api/review` 仍可用（待检验≈发送前检验）
+- 落盘审计留痕；本仓库写入 SQLite `sop_logs` 表，托管演示站写入 `sop_log.jsonl`。旧 `POST /api/review` 仍可用（待检验≈发送前检验）
 
 ## 4. `match_board`
 
@@ -180,8 +190,10 @@ curl -fsSL -A "Mozilla/5.0" https://cp1024-alphafde-studio.ms.show/skills.md
 ## 5. `confirm`（专员留痕）
 
 - `POST /api/confirm` JSON：`{ "company_id", "match_id", "action": "confirm|reject|escalate", "operator": "OP-01" }`
-- 仅 `confirm` 且原 state 为「符合」时返回 `draft`；日志写入 `confirm_log.jsonl`
+- 仅 `confirm` 且原 state 为「符合」时返回 `draft`；留痕写入 `confirm_logs` 表（本仓库）／`confirm_log.jsonl`（托管演示站）
+- 未知 `action` 返回 400；`/api/review` 另接受 `submit` / `return`（→ 待审核 / 待检验）
 
 ## 6. `coop_requests`（API 保留，UI 无入口）
 
 - 后台仍可 `GET/POST /api/coop_requests`；侧栏已移除「需求」页
+- **本仓库未实现**：该路径返回 404，线索不落库
